@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chase UR Flight Scout</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+    :root {
+      --bg: #060E1A; --sf: #0C1829; --sfh: #142236; --bd: #1E3050;
+      --bl: #1A6CFF; --blL: #4D8EFF; --cy: #00D4FF; --gd: #FFB800;
+      --tx: #E8EDF5; --mu: #7088AA; --dm: #445570;
+      --gr: #00E676; --rd: #FF5252; --or: #FF9100;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--tx); min-height: 100vh; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .fade-in { animation: fadeIn 0.3s ease forwards; }
+    ::selection { background: rgba(26,108,255,0.3); }
+    input:focus, select:focus { border-color: var(--bl) !important; outline: none; }
+    a { color: inherit; }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: var(--bd); border-radius: 3px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo, useEffect, useCallback } = React;
+
+/* ══════════ DATA ══════════ */
+const PARTNERS = [
+  { name: "United MileagePlus", code: "UA", alliance: "Star Alliance", transfer: "Instant", ratio: "1:1", url: "https://www.united.com/en/us/book-flight/united-award-travel/" },
+  { name: "Air Canada Aeroplan", code: "AC", alliance: "Star Alliance", transfer: "Instant", ratio: "1:1", url: "https://www.aircanada.com/en-ca/book/flights" },
+  { name: "Singapore KrisFlyer", code: "SQ", alliance: "Star Alliance", transfer: "12-24h", ratio: "1:1", url: "https://www.singaporeair.com/en_UK/plan-and-book/redemption/" },
+  { name: "British Airways Avios", code: "BA", alliance: "oneworld", transfer: "Instant", ratio: "1:1", url: "https://www.britishairways.com/en-us/executive-club/spending-avios" },
+  { name: "Iberia Plus", code: "IB", alliance: "oneworld", transfer: "Instant", ratio: "1:1", url: "https://www.iberia.com/us/iberia-plus/" },
+  { name: "Aer Lingus AerClub", code: "EI", alliance: "Partner", transfer: "Instant", ratio: "1:1", url: "https://www.aerlingus.com/aerclub/" },
+  { name: "Flying Blue", code: "AF", alliance: "SkyTeam", transfer: "Instant", ratio: "1:1", url: "https://www.flyingblue.com/en/spend/flights" },
+  { name: "Virgin Atlantic", code: "VS", alliance: "Partner", transfer: "Instant", ratio: "1:1", url: "https://www.virginatlantic.com/en-us/flying-club/" },
+  { name: "Emirates Skywards", code: "EK", alliance: "Partner", transfer: "Instant", ratio: "1:1", url: "https://www.emirates.com/us/english/skywards/" },
+  { name: "Southwest RR", code: "WN", alliance: "Domestic", transfer: "Instant", ratio: "1:1", url: "https://www.southwest.com/" },
+  { name: "JetBlue TrueBlue", code: "B6", alliance: "Domestic", transfer: "Instant", ratio: "1:1", url: "https://www.jetblue.com/trueblue" },
+];
+const SWEET_SPOTS = [
+  { route: "US → Hawaii", partner: "Virgin Atlantic", program: "Flying Club", cabin: "Economy", points: 20000, type: "RT", note: "Book Hawaiian Airlines via VS. Best domestic redemption.", value: "exceptional" },
+  { route: "US → Japan", partner: "Virgin Atlantic", program: "Flying Club", cabin: "Business", points: 60000, type: "OW", note: "ANA business class to Tokyo via VS miles. Must book RT on ANA metal. One of the best J redemptions worldwide.", value: "exceptional" },
+  { route: "US → Europe", partner: "Aer Lingus", program: "AerClub", cabin: "Economy", points: 26000, type: "RT", note: "Off-peak RT to Dublin. Connect onward cheaply.", value: "exceptional" },
+  { route: "US → Europe", partner: "Flying Blue", program: "Promo", cabin: "Economy", points: 50000, type: "RT", note: "Monthly promo awards to select European cities.", value: "great" },
+  { route: "US Short-haul", partner: "British Airways", program: "Avios", cabin: "Economy", points: 15000, type: "RT", note: "Under 1,151 miles. Great for AA short hops.", value: "great" },
+  { route: "US → Asia", partner: "Singapore KrisFlyer", program: "KrisFlyer", cabin: "Business", points: 92000, type: "OW", note: "Singapore Airlines business class on SQ metal. World-class hard product.", value: "great" },
+  { route: "US → Middle East", partner: "Emirates", program: "Skywards", cabin: "Business", points: 112500, type: "OW", note: "Emirates business class. Premium A380 product with onboard bar.", value: "good" },
+  { route: "US → S. America", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 60000, type: "OW", note: "Star Alliance business to South America. Great availability on partner metal.", value: "great" },
+  { route: "US → Caribbean", partner: "British Airways", program: "Avios", cabin: "Economy", points: 25000, type: "RT", note: "Short-haul Avios from Miami.", value: "good" },
+  { route: "US → Australia", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 75000, type: "OW", note: "Star Alliance routing via ANA/EVA/United business class.", value: "great" },
+  { route: "Domestic US", partner: "Southwest", program: "Rapid Rewards", cabin: "Economy", points: 8000, type: "OW", note: "No blackouts, no change fees.", value: "good" },
+  { route: "US → Europe", partner: "United", program: "MileagePlus", cabin: "Business", points: 60000, type: "OW", note: "Polaris business class on United metal. Dynamic pricing — book early.", value: "good" },
+  { route: "US → Europe", partner: "Virgin Atlantic", program: "Flying Club", cabin: "Business", points: 50000, type: "OW", note: "Delta One to Europe via VS miles. Great lie-flat product. Book 331 days out.", value: "exceptional" },
+  { route: "US → Europe", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 70000, type: "OW", note: "Star Alliance J on Lufthansa, SWISS, or Turkish. Mini-cabin RTG rules help.", value: "great" },
+  { route: "US → Europe", partner: "Flying Blue", program: "Promo", cabin: "Business", points: 72000, type: "RT", note: "Flying Blue promo biz class to Europe when available. Incredible value.", value: "exceptional" },
+  { route: "US → Japan", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 75000, type: "OW", note: "ANA or EVA business class via Aeroplan. Stopover rules add value.", value: "great" },
+  { route: "US → Korea", partner: "Singapore KrisFlyer", program: "KrisFlyer", cabin: "Business", points: 62000, type: "OW", note: "Asiana business class via KrisFlyer. Strong hard product on A350.", value: "great" },
+  { route: "US → Middle East", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 70000, type: "OW", note: "Turkish Airlines business to Istanbul in lie-flat. Excellent lounge.", value: "great" },
+  { route: "US → Africa", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 80000, type: "OW", note: "Ethiopian or South African biz via Aeroplan. Only realistic award path.", value: "good" },
+  { route: "US → Maldives", partner: "Emirates", program: "Skywards", cabin: "Business", points: 127500, type: "OW", note: "Emirates A380 biz to Male via Dubai. Aspirational but memorable.", value: "good" },
+  { route: "US → India", partner: "Air Canada", program: "Aeroplan", cabin: "Business", points: 75000, type: "OW", note: "Star Alliance J via EVA/ANA/Turkish connecting. Best value to India.", value: "great" },
+  { route: "US → Hawaii", partner: "British Airways", program: "Avios", cabin: "Business", points: 51500, type: "OW", note: "AA domestic biz to Hawaii via Avios. Decent lie-flat on widebody routes.", value: "good" },
+  { route: "US Transcon", partner: "British Airways", program: "Avios", cabin: "Business", points: 25750, type: "OW", note: "AA Flagship Business JFK-LAX/SFO. Lie-flat for short Avios price.", value: "exceptional" },
+];
+const BIZ_CLASS_ROUTES = [
+  { route: "US → Tokyo (NRT)", partner: "Virgin Atlantic", points: 60000, type: "OW", airline: "ANA", product: "ANA Business \"The Room\"", seat: "Enclosed suite, door, lie-flat", lounge: "ANA Lounge NRT", note: "Best J deal from US. Must book RT. 60k each way. VS releases ANA space ~331 days out.", value: "exceptional" },
+  { route: "US → London (LHR)", partner: "Virgin Atlantic", points: 50000, type: "OW", airline: "Delta", product: "Delta One Suite", seat: "Enclosed suite, sliding door, lie-flat", lounge: "Delta Sky Club / VS Clubhouse", note: "50k OW via VS for Delta One. Book early, flexible dates help.", value: "exceptional" },
+  { route: "US Transcon (JFK→LAX)", partner: "British Airways", points: 25750, type: "OW", airline: "American", product: "AA Flagship Business", seat: "Lie-flat, reverse herringbone", lounge: "Flagship Lounge JFK", note: "Lie-flat transcon for under 26k Avios. Flagship Lounge access at JFK.", value: "exceptional" },
+  { route: "US → Paris (CDG)", partner: "Flying Blue", points: 72000, type: "RT", airline: "Air France", product: "Air France Business", seat: "Reverse herringbone lie-flat", lounge: "AF Lounge CDG", note: "Promo biz RT when available. Regular is ~53k OW. Check monthly promos.", value: "exceptional" },
+  { route: "US → Singapore (SIN)", partner: "Singapore KrisFlyer", points: 92000, type: "OW", airline: "Singapore Airlines", product: "SQ Business", seat: "1-2-1 lie-flat, 23\" screen", lounge: "SilverKris Lounge SIN", note: "World-class J product. Book direct on SQ metal. Availability at 355 days.", value: "great" },
+  { route: "US → Europe (Star)", partner: "Air Canada", points: 70000, type: "OW", airline: "Lufthansa/SWISS/Turkish", product: "Varies by carrier", seat: "Lie-flat, direct aisle", lounge: "Star Alliance lounges", note: "Aeroplan 70k OW to Europe on any Star Alliance J. Free stopovers add value.", value: "great" },
+  { route: "US → Dubai (DXB)", partner: "Emirates", points: 112500, type: "OW", airline: "Emirates", product: "Emirates Business A380", seat: "Lie-flat, onboard bar, shower (F)", lounge: "Emirates Lounge DXB", note: "A380 upper deck experience. Onboard bar. Connect onward to Asia/Africa.", value: "good" },
+  { route: "US → Sao Paulo (GRU)", partner: "Air Canada", points: 60000, type: "OW", airline: "Star Alliance carriers", product: "Varies", seat: "Lie-flat", lounge: "Star Alliance lounges", note: "Aeroplan 60k OW to South America. COPA/Avianca/United options.", value: "great" },
+  { route: "US → Sydney (SYD)", partner: "Air Canada", points: 75000, type: "OW", airline: "ANA/EVA Air", product: "ANA or EVA J", seat: "Lie-flat suite or staggered", lounge: "Carrier lounge", note: "Route via Asia with ANA/EVA. Both have top-tier biz products.", value: "great" },
+  { route: "US → Istanbul (IST)", partner: "Air Canada", points: 70000, type: "OW", airline: "Turkish Airlines", product: "Turkish J", seat: "Lie-flat 1-2-1", lounge: "Turkish Lounge IST (world's best)", note: "Direct from US hubs. Istanbul lounge alone is worth the trip. Great food.", value: "great" },
+  { route: "US → Delhi (DEL)", partner: "Air Canada", points: 75000, type: "OW", airline: "EVA/ANA/Turkish", product: "Varies", seat: "Lie-flat", lounge: "Carrier lounge", note: "Connect in Asia or Istanbul. No nonstop award sweet spots to India.", value: "good" },
+  { route: "US → Cape Town (CPT)", partner: "Air Canada", points: 80000, type: "OW", airline: "Ethiopian/South African", product: "Varies", seat: "Lie-flat", lounge: "Carrier lounge", note: "Ethiopian via ADD or SAA direct from JFK/IAD. Limited availability.", value: "good" },
+];
+const DESTINATIONS = {
+  Europe: [
+    { city: "London", code: "LHR", flag: "🇬🇧" }, { city: "Paris", code: "CDG", flag: "🇫🇷" },
+    { city: "Dublin", code: "DUB", flag: "🇮🇪" }, { city: "Rome", code: "FCO", flag: "🇮🇹" },
+    { city: "Barcelona", code: "BCN", flag: "🇪🇸" }, { city: "Amsterdam", code: "AMS", flag: "🇳🇱" },
+    { city: "Frankfurt", code: "FRA", flag: "🇩🇪" }, { city: "Lisbon", code: "LIS", flag: "🇵🇹" },
+  ],
+  Asia: [
+    { city: "Tokyo", code: "NRT", flag: "🇯🇵" }, { city: "Singapore", code: "SIN", flag: "🇸🇬" },
+    { city: "Bangkok", code: "BKK", flag: "🇹🇭" }, { city: "Seoul", code: "ICN", flag: "🇰🇷" },
+    { city: "Hong Kong", code: "HKG", flag: "🇭🇰" }, { city: "Taipei", code: "TPE", flag: "🇹🇼" },
+  ],
+  Caribbean: [
+    { city: "Cancún", code: "CUN", flag: "🇲🇽" }, { city: "San Juan", code: "SJU", flag: "🇵🇷" },
+    { city: "Nassau", code: "NAS", flag: "🇧🇸" }, { city: "Aruba", code: "AUA", flag: "🇦🇼" },
+  ],
+  Domestic: [
+    { city: "Honolulu", code: "HNL", flag: "🌺" }, { city: "Los Angeles", code: "LAX", flag: "🌴" },
+    { city: "New York", code: "JFK", flag: "🗽" }, { city: "Miami", code: "MIA", flag: "☀️" },
+    { city: "San Francisco", code: "SFO", flag: "🌉" }, { city: "Seattle", code: "SEA", flag: "🌲" },
+  ],
+  "S. America": [
+    { city: "São Paulo", code: "GRU", flag: "🇧🇷" }, { city: "Bogotá", code: "BOG", flag: "🇨🇴" },
+    { city: "Lima", code: "LIM", flag: "🇵🇪" }, { city: "Buenos Aires", code: "EZE", flag: "🇦🇷" },
+  ],
+  "Middle East": [
+    { city: "Dubai", code: "DXB", flag: "🇦🇪" }, { city: "Doha", code: "DOH", flag: "🇶🇦" },
+    { city: "Istanbul", code: "IST", flag: "🇹🇷" },
+  ],
+  Africa: [
+    { city: "Cape Town", code: "CPT", flag: "🇿🇦" }, { city: "Nairobi", code: "NBO", flag: "🇰🇪" },
+    { city: "Casablanca", code: "CMN", flag: "🇲🇦" },
+  ],
+  Oceania: [
+    { city: "Sydney", code: "SYD", flag: "🇦🇺" }, { city: "Auckland", code: "AKL", flag: "🇳🇿" },
+    { city: "Fiji", code: "NAN", flag: "🇫🇯" },
+  ],
+};
+const US_AIRPORTS = ["ATL","BOS","BWI","CLT","DCA","DEN","DFW","DTW","EWR","FLL","HNL","IAD","IAH","JFK","LAS","LAX","LGA","MCO","MDW","MIA","MSP","OAK","ORD","PDX","PHL","PHX","PIT","RDU","SAN","SEA","SFO","SJC","SLC","SMF","STL","TPA"];
+const BONUSES = [
+  { partner: "Flying Blue", bonus: 25, expires: "Mar 31, 2026", note: "25% bonus on transfers to Flying Blue" },
+  { partner: "British Airways", bonus: 30, expires: "Apr 15, 2026", note: "30% bonus on transfers to Avios" },
+  { partner: "Virgin Atlantic", bonus: 30, expires: "Mar 31, 2026", note: "30% bonus to Flying Club" },
+];
+const REGIONS = Object.keys(DESTINATIONS);
+const VC = { exceptional: "#00E676", great: "#00D4FF", good: "#FFB800", fair: "#FF5252" };
+const LC = { low: "#00E676", medium: "#00D4FF", high: "#FFB800", peak: "#FF5252" };
+const LBG = { low: "rgba(0,230,118,0.12)", medium: "rgba(0,212,255,0.08)", high: "rgba(255,184,0,0.08)", peak: "rgba(255,82,82,0.08)" };
+
+function findUrl(name) {
+  if (!name) return "#";
+  const n = name.toLowerCase();
+  const p = PARTNERS.find(x => n.includes(x.name.split(" ")[0].toLowerCase()));
+  return p ? p.url : "#";
+}
+function findBonus(name) {
+  if (!name) return 0;
+  const n = name.toLowerCase();
+  const b = BONUSES.find(x => n.includes(x.partner.toLowerCase()));
+  return b ? b.bonus : 0;
+}
+function extractJSON(text) {
+  if (!text) return null;
+  const s = text.replace(/```json/gi, "").replace(/```/gi, "").trim();
+  try { const r = JSON.parse(s); if (Array.isArray(r)) return r; } catch(e) {}
+  const a = text.indexOf("["), b = text.lastIndexOf("]");
+  if (a !== -1 && b > a) {
+    try { const r2 = JSON.parse(text.substring(a, b + 1)); if (Array.isArray(r2)) return r2; } catch(e) {}
+  }
+  return null;
+}
+
+/* ══════════ API ══════════ */
+async function callClaude(apiKey, prompt) {
+  const resp = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true"
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1000,
+      messages: [{ role: "user", content: prompt }]
+    })
+  });
+  const data = await resp.json();
+  if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+  return data.content.map(b => b.type === "text" ? b.text : "").filter(Boolean).join("\n");
+}
+
+/* ══════════ SMALL COMPONENTS ══════════ */
+function Badge({ color, children }) {
+  return <span style={{ fontSize: 10, padding: "3px 10px", borderRadius: 4, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5, background: (color||"#1A6CFF") + "18", color: color||"#1A6CFF", border: `1px solid ${(color||"#1A6CFF")}33` }}>{children}</span>;
+}
+function Stat({ label, value, color, strike }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span style={{ fontSize: 10, color: "var(--dm)", textTransform: "uppercase", letterSpacing: 1.2 }}>{label}</span>
+      <span className="mono" style={{ fontSize: 15, fontWeight: 700, color: color||"var(--tx)", textDecoration: strike ? "line-through" : "none" }}>{value}</span>
+    </div>
+  );
+}
+function Spinner({ text }) {
+  return <div style={{ textAlign: "center", padding: 40 }}><div style={{ width: 32, height: 32, border: "3px solid var(--bd)", borderTopColor: "var(--bl)", borderRadius: "50%", margin: "0 auto 12px", animation: "spin 0.8s linear infinite" }} /><div style={{ fontSize: 13, color: "var(--mu)" }}>{text}</div></div>;
+}
+
+/* ══════════ APP ══════════ */
+function App() {
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem("ur_api_key") || "");
+  const [showKey, setShowKey] = useState(!localStorage.getItem("ur_api_key"));
+  const [tab, setTab] = useState("search");
+  const [origin, setOrigin] = useState("");
+  const [oi, setOi] = useState("");
+  const [dest, setDest] = useState(null);
+  const [cabin, setCabin] = useState("Economy");
+  const [trip, setTrip] = useState("Roundtrip");
+  const [bal, setBal] = useState(() => parseInt(localStorage.getItem("ur_bal")) || 170000);
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [calData, setCalData] = useState(null);
+  const [calL, setCalL] = useState(false);
+  const [calM, setCalM] = useState({ y: 2026, m: 3 });
+  const [rf, setRf] = useState("All");
+  const [showAC, setShowAC] = useState(false);
+  const [err, setErr] = useState("");
+  const [sweetFilter, setSweetFilter] = useState("All");
+
+  useEffect(() => { if (apiKey) localStorage.setItem("ur_api_key", apiKey); }, [apiKey]);
+  useEffect(() => { localStorage.setItem("ur_bal", bal.toString()); }, [bal]);
+
+  const acList = useMemo(() => oi ? US_AIRPORTS.filter(a => a.includes(oi.toUpperCase())).slice(0, 8) : [], [oi]);
+  const gfUrl = (origin && dest) ? `https://www.google.com/travel/flights?q=flights+from+${origin}+to+${dest.code}` : "#";
+
+  async function doSearch() {
+    if (!origin || !dest || !apiKey) { setErr(!apiKey ? "Enter your API key first" : "Select origin and destination"); return; }
+    setLoading(true); setResults([]); setErr("");
+    const bs = BONUSES.map(b => `${b.partner}: +${b.bonus}% until ${b.expires}`).join(". ");
+    const prompt = `You are an award travel expert. Find the best ways to use Chase Ultimate Rewards points to fly from ${origin} to ${dest.code} (${dest.city}) in ${cabin} class, ${trip}. Current transfer bonuses: ${bs}. Evaluate all 11 Chase UR partners: United MileagePlus, Air Canada Aeroplan, Singapore KrisFlyer, British Airways Avios, Iberia Plus, Aer Lingus AerClub, Flying Blue, Virgin Atlantic Flying Club, Emirates Skywards, Southwest Rapid Rewards, JetBlue TrueBlue. Return your analysis as a JSON array (no other text). Top 5-7 options sorted by value. Each object: {"partner":"string","points":number,"pointsBeforeBonus":number,"cashEstimate":number,"cpp":number,"valueRating":"exceptional|great|good|fair","availability":"High|Medium|Low","operatingAirline":"string","tip":"1 sentence","hasBonus":boolean,"bonusPct":number}`;
+    try {
+      const text = await callClaude(apiKey, prompt);
+      const arr = extractJSON(text);
+      if (arr && arr.length) { setResults(arr); } else { setErr("Couldn't parse results: " + (text||"").substring(0, 200)); }
+    } catch (e) { setErr("Search failed: " + e.message); }
+    setLoading(false);
+  }
+
+  async function fetchCal() {
+    if (!origin || !dest || !apiKey) return;
+    setCalL(true); setCalData(null); setErr("");
+    const mn = new Date(calM.y, calM.m).toLocaleString("en", { month: "long", year: "numeric" });
+    const dim = new Date(calM.y, calM.m + 1, 0).getDate();
+    const prompt = `Award travel pricing expert. Flights ${origin} to ${dest.code}, ${cabin}, ${trip}. Generate award point pricing estimates for each day in ${mn} (${dim} days). Return as JSON array (no other text). Each: {"day":number,"points":number,"level":"low|medium|high|peak","partner":"string"}. Vary realistically.`;
+    try {
+      const text = await callClaude(apiKey, prompt);
+      const arr = extractJSON(text);
+      if (arr) setCalData(arr); else setErr("Calendar parse failed");
+    } catch (e) { setErr("Calendar: " + e.message); }
+    setCalL(false);
+  }
+
+  const allDests = useMemo(() => {
+    const regs = rf === "All" ? REGIONS : [rf];
+    return regs.flatMap(r => DESTINATIONS[r] || []);
+  }, [rf]);
+
+  const calDate = new Date(calM.y, calM.m, 1);
+  const calLabel = calDate.toLocaleString("en", { month: "long", year: "numeric" });
+  const daysInMonth = new Date(calM.y, calM.m + 1, 0).getDate();
+  const startDay = calDate.getDay();
+  const calCells = [...Array(startDay).fill(null), ...Array.from({length: daysInMonth}, (_, i) => i + 1)];
+
+  const sf = { background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 16, padding: 20, marginBottom: 16 };
+  const ls = { fontSize: 11, color: "var(--mu)", textTransform: "uppercase", letterSpacing: 1.2, fontWeight: 600 };
+  const inp = { background: "var(--bg)", border: "1px solid var(--bd)", borderRadius: 8, padding: "10px 12px", color: "var(--tx)", fontSize: 14, outline: "none", width: "100%", fontFamily: "inherit" };
+
+  return (
+    <div style={{ maxWidth: 1120, margin: "0 auto", padding: "0 16px 48px" }}>
+
+      {/* ── API KEY SETUP ── */}
+      {showKey && (
+        <div className="fade-in" style={{ ...sf, background: "linear-gradient(135deg, var(--sf), #0F1D35)", marginTop: 16, borderColor: "var(--bl)" }}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>🔑 API Key Setup</div>
+          <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 12, lineHeight: 1.6 }}>
+            Enter your Anthropic API key. It's stored locally in your browser only — never sent anywhere except directly to the Anthropic API.
+            Get one at <a href="https://console.anthropic.com/" target="_blank" rel="noopener noreferrer" style={{ color: "var(--cy)" }}>console.anthropic.com</a>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="sk-ant-..." style={{ ...inp, flex: 1, fontFamily: "'JetBrains Mono', monospace", fontSize: 13 }} />
+            <button onClick={() => { if (apiKey) setShowKey(false); }} style={{ padding: "10px 20px", border: "none", borderRadius: 8, background: apiKey ? "var(--bl)" : "var(--bd)", color: apiKey ? "#fff" : "var(--dm)", fontWeight: 600, cursor: apiKey ? "pointer" : "default", fontFamily: "inherit" }}>Save</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── HEADER ── */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "20px 0 14px", borderBottom: "1px solid var(--bd)", marginBottom: 18, flexWrap: "wrap", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div style={{ width: 44, height: 44, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, var(--bl), var(--cy))", fontSize: 18, fontWeight: 700, color: "#fff", fontFamily: "'JetBrains Mono', monospace", boxShadow: "0 4px 20px rgba(26,108,255,0.3)" }}>UR</div>
+          <div>
+            <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: -0.5 }}>Chase UR Flight Scout</div>
+            <div style={{ fontSize: 10, color: "var(--mu)", letterSpacing: 2.5, textTransform: "uppercase", marginTop: 1 }}>Award Flight Intelligence</div>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button onClick={() => setShowKey(!showKey)} style={{ padding: "6px 10px", border: "1px solid var(--bd)", borderRadius: 8, background: "transparent", color: apiKey ? "var(--gr)" : "var(--rd)", fontSize: 11, cursor: "pointer", fontFamily: "inherit" }}>{apiKey ? "🔑 Key Set" : "🔑 Set Key"}</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 10, padding: "7px 14px" }}>
+            <span style={{ fontSize: 10, color: "var(--mu)", textTransform: "uppercase", letterSpacing: 1.5 }}>UR Balance</span>
+            <input type="text" value={bal.toLocaleString()} onChange={e => setBal(parseInt(e.target.value.replace(/\D/g, "")) || 0)}
+              className="mono" style={{ background: "none", border: "none", color: "var(--gd)", fontSize: 16, fontWeight: 700, width: 110, outline: "none", textAlign: "right" }} />
+          </div>
+        </div>
+      </div>
+
+      {/* ── TABS ── */}
+      <div style={{ display: "flex", gap: 3, background: "var(--sf)", borderRadius: 14, padding: 4, marginBottom: 20 }}>
+        {[["search","✈ Search"],["calendar","📅 Calendar"],["biz","💼 Biz Class"],["sweet","🎯 Sweet Spots"],["partners","🤝 Partners"],["calc","🧮 Calculator"]].map(([id, label]) => (
+          <button key={id} onClick={() => setTab(id)}
+            style={{ flex: 1, padding: "11px 8px", border: "none", borderRadius: 11, cursor: "pointer", fontSize: 13, fontFamily: "inherit",
+              fontWeight: tab===id ? 600 : 400, whiteSpace: "nowrap", textAlign: "center", transition: "all 0.2s",
+              background: tab===id ? "var(--bl)" : "transparent", color: tab===id ? "#fff" : "var(--mu)",
+              boxShadow: tab===id ? "0 2px 16px rgba(26,108,255,0.35)" : "none" }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Error */}
+      {err && (
+        <div className="fade-in" style={{ background: "rgba(255,82,82,0.06)", border: "1px solid rgba(255,82,82,0.2)", borderRadius: 12, padding: "12px 16px", color: "var(--rd)", fontSize: 12, marginBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "center", wordBreak: "break-word" }}>
+          <span>{err}</span>
+          <button onClick={() => setErr("")} style={{ background: "none", border: "none", color: "var(--rd)", cursor: "pointer", fontWeight: 700, fontSize: 14, fontFamily: "inherit", marginLeft: 12, flexShrink: 0 }}>✕</button>
+        </div>
+      )}
+
+      {/* ══════ SEARCH TAB ══════ */}
+      {tab === "search" && (
+        <div>
+          <div style={sf}>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 20 }}>
+              {/* Origin */}
+              <div style={{ position: "relative", flex: "1 1 140px", display: "flex", flexDirection: "column", gap: 5 }}>
+                <label style={ls}>From</label>
+                <input value={oi} onChange={e => { setOi(e.target.value.toUpperCase()); setShowAC(true); }}
+                  onFocus={() => setShowAC(true)} onBlur={() => setTimeout(() => setShowAC(false), 200)}
+                  placeholder="JFK, LAX, ORD..." maxLength={3} className="mono" style={{ ...inp, fontSize: 15, letterSpacing: 2 }} />
+                {showAC && acList.length > 0 && (
+                  <div className="fade-in" style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 50, background: "var(--sfh)", border: "1px solid var(--bd)", borderRadius: 10, marginTop: 4, boxShadow: "0 12px 32px rgba(0,0,0,0.5)", overflow: "hidden" }}>
+                    {acList.map(a => (
+                      <div key={a} onClick={() => { setOrigin(a); setOi(a); setShowAC(false); }}
+                        className="mono" style={{ padding: "10px 14px", cursor: "pointer", fontSize: 14, color: "var(--tx)", borderBottom: "1px solid var(--bd)", transition: "background 0.15s" }}
+                        onMouseEnter={e => e.target.style.background = "var(--bl)"} onMouseLeave={e => e.target.style.background = "transparent"}>
+                        {a}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {/* Cabin */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 130 }}>
+                <label style={ls}>Cabin</label>
+                <select value={cabin} onChange={e => setCabin(e.target.value)} style={inp}>
+                  <option>Economy</option><option>Premium Economy</option><option>Business</option><option>First</option>
+                </select>
+              </div>
+              {/* Trip */}
+              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <label style={ls}>Trip</label>
+                <div style={{ display: "flex", border: "1px solid var(--bd)", borderRadius: 8, overflow: "hidden" }}>
+                  {["Roundtrip", "One-way"].map((t, i) => (
+                    <button key={t} onClick={() => setTrip(t)}
+                      style={{ padding: "10px 16px", border: "none", fontSize: 13, cursor: "pointer", fontFamily: "inherit", transition: "all 0.2s",
+                        background: trip===t ? "var(--bl)" : "var(--bg)", color: trip===t ? "#fff" : "var(--mu)",
+                        borderRight: i===0 ? "1px solid var(--bd)" : "none" }}>{t}</button>
+                  ))}
+                </div>
+              </div>
+              {/* Search */}
+              <button onClick={doSearch} disabled={!origin || !dest || loading}
+                style={{ padding: "11px 32px", border: "none", borderRadius: 10, fontSize: 14, fontWeight: 600, fontFamily: "inherit", whiteSpace: "nowrap",
+                  background: (origin && dest && !loading) ? "linear-gradient(135deg, var(--bl), var(--cy))" : "var(--bd)", color: (origin && dest && !loading) ? "#fff" : "var(--dm)",
+                  cursor: (origin && dest && !loading) ? "pointer" : "not-allowed",
+                  boxShadow: (origin && dest && !loading) ? "0 4px 20px rgba(26,108,255,0.3)" : "none",
+                  transition: "all 0.2s" }}>
+                {loading ? "Searching..." : "Search Awards ✈"}
+              </button>
+            </div>
+            {/* Destinations */}
+            <label style={{ ...ls, display: "block", marginBottom: 10 }}>Destination</label>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+              {["All", ...REGIONS].map(r => (
+                <button key={r} onClick={() => setRf(r)}
+                  style={{ padding: "6px 14px", borderRadius: 20, fontSize: 12, cursor: "pointer", fontFamily: "inherit", transition: "all 0.2s",
+                    border: `1px solid ${rf===r ? "var(--bl)" : "var(--bd)"}`, background: rf===r ? "var(--bl)" : "transparent", color: rf===r ? "#fff" : "var(--mu)" }}>{r}</button>
+              ))}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(115px, 1fr))", gap: 8 }}>
+              {allDests.map(d => {
+                const sel = dest?.code === d.code;
+                return (
+                  <div key={d.code} onClick={() => setDest(d)}
+                    style={{ padding: "10px 8px", borderRadius: 12, cursor: "pointer", textAlign: "center", transition: "all 0.2s",
+                      border: `1px solid ${sel ? "var(--cy)" : "var(--bd)"}`,
+                      background: sel ? "rgba(0,212,255,0.06)" : "var(--bg)",
+                      boxShadow: sel ? "0 0 16px rgba(0,212,255,0.12)" : "none" }}>
+                    <div style={{ fontSize: 24, marginBottom: 2 }}>{d.flag}</div>
+                    <div style={{ fontSize: 12, fontWeight: 600 }}>{d.city}</div>
+                    <div className="mono" style={{ fontSize: 10, color: "var(--mu)" }}>{d.code}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {/* Bonuses */}
+          <div style={{ background: "rgba(255,184,0,0.04)", border: "1px solid rgba(255,184,0,0.2)", borderRadius: 12, padding: "14px 18px", marginBottom: 16 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--gd)", marginBottom: 8 }}>⚡ Active Transfer Bonuses</div>
+            {BONUSES.map((b, i) => (
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--mu)", marginBottom: 4 }}>
+                <span>{b.note}</span>
+                <span className="mono" style={{ color: "var(--gr)", fontWeight: 700 }}>+{b.bonus}%</span>
+              </div>
+            ))}
+          </div>
+          {loading && <Spinner text="Searching all 11 Chase UR transfer partners..." />}
+          {/* Results */}
+          {results.map((r, i) => {
+            const ok = bal >= (r.points || 0);
+            return (
+              <div key={i} className="fade-in" style={{ ...sf, animationDelay: `${i * 0.08}s`, opacity: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700 }}>{r.partner}</div>
+                    <div className="mono" style={{ fontSize: 12, color: "var(--mu)", marginTop: 2 }}>{origin} → {dest?.code} · {cabin} · {trip}</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <Badge color={ok ? "var(--gr)" : "var(--rd)"}>{ok ? "✓ Can Afford" : "✗ Need More"}</Badge>
+                    <Badge color={VC[r.valueRating]}>{r.valueRating}</Badge>
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 14, marginBottom: 14 }}>
+                  <Stat label="Points" value={Number(r.points||0).toLocaleString()} color="var(--cy)" />
+                  {r.hasBonus && <Stat label="Before Bonus" value={Number(r.pointsBeforeBonus||0).toLocaleString()} color="var(--dm)" strike />}
+                  <Stat label="Cash Est." value={`$${Number(r.cashEstimate||0).toLocaleString()}`} color="var(--gd)" />
+                  <Stat label="Value" value={`${r.cpp||0}¢/pt`} color="var(--gr)" />
+                  <Stat label="Availability" value={r.availability||"?"} />
+                  <Stat label="Operated By" value={r.operatingAirline||"?"} />
+                </div>
+                {r.tip && <div style={{ fontSize: 12, color: "var(--mu)", background: "var(--bg)", padding: "10px 14px", borderRadius: 10, marginBottom: 14, lineHeight: 1.6 }}>💡 {r.tip}</div>}
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <a href={findUrl(r.partner)} target="_blank" rel="noopener noreferrer"
+                    style={{ padding: "8px 18px", borderRadius: 8, fontSize: 12, fontWeight: 600, textDecoration: "none", background: "var(--bl)", color: "#fff", transition: "all 0.2s" }}>
+                    Book {(r.partner||"").split(" ")[0]} ↗
+                  </a>
+                  <a href={gfUrl} target="_blank" rel="noopener noreferrer"
+                    style={{ padding: "8px 18px", borderRadius: 8, fontSize: 12, fontWeight: 600, textDecoration: "none", border: "1px solid var(--bd)", color: "var(--mu)", background: "transparent" }}>
+                    Cash Prices ↗
+                  </a>
+                  {r.hasBonus && <span style={{ fontSize: 11, color: "var(--gr)" }}>⚡ +{r.bonusPct}% bonus applied</span>}
+                </div>
+              </div>
+            );
+          })}
+          {!loading && !results.length && !err && <div style={{ textAlign: "center", padding: 48, color: "var(--dm)", fontSize: 14 }}>Select an origin airport and destination, then Search Awards.</div>}
+        </div>
+      )}
+
+      {/* ══════ CALENDAR TAB ══════ */}
+      {tab === "calendar" && (
+        <div style={sf}>
+          <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>📅 Price Calendar</div>
+          <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 18 }}>{origin && dest ? `${origin} → ${dest.code} · ${cabin} · ${trip}` : "Select route in Search tab first"}</div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 18, flexWrap: "wrap" }}>
+            <button onClick={() => setCalM(p => { const d = new Date(p.y, p.m-1); return { y: d.getFullYear(), m: d.getMonth() }; })}
+              style={{ padding: "8px 16px", border: "1px solid var(--bd)", borderRadius: 8, background: "transparent", color: "var(--tx)", cursor: "pointer", fontSize: 16, fontFamily: "inherit" }}>‹</button>
+            <span style={{ fontSize: 16, fontWeight: 600, minWidth: 160, textAlign: "center" }}>{calLabel}</span>
+            <button onClick={() => setCalM(p => { const d = new Date(p.y, p.m+1); return { y: d.getFullYear(), m: d.getMonth() }; })}
+              style={{ padding: "8px 16px", border: "1px solid var(--bd)", borderRadius: 8, background: "transparent", color: "var(--tx)", cursor: "pointer", fontSize: 16, fontFamily: "inherit" }}>›</button>
+            <button onClick={fetchCal} disabled={!origin || !dest || calL || !apiKey}
+              style={{ marginLeft: "auto", padding: "9px 24px", border: "none", borderRadius: 8, fontSize: 13, fontWeight: 600, fontFamily: "inherit",
+                background: (origin && dest && !calL && apiKey) ? "linear-gradient(135deg, var(--bl), var(--cy))" : "var(--bd)",
+                color: (origin && dest && !calL && apiKey) ? "#fff" : "var(--dm)", cursor: (origin && dest && !calL && apiKey) ? "pointer" : "not-allowed" }}>
+              {calL ? "Loading..." : "Load Prices"}
+            </button>
+          </div>
+          {calL && <Spinner text="Fetching price estimates..." />}
+          {!calL && calData && (
+            <div className="fade-in">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 5 }}>
+                {["Su","Mo","Tu","We","Th","Fr","Sa"].map((d,i) => <div key={i} style={{ textAlign: "center", fontSize: 11, color: "var(--dm)", padding: 6, fontWeight: 600 }}>{d}</div>)}
+                {calCells.map((day, i) => {
+                  if (day === null) return <div key={`e${i}`} style={{ aspectRatio: "1" }} />;
+                  const info = calData.find(x => x.day === day);
+                  const lvl = info?.level || "medium";
+                  return (
+                    <div key={day} title={info ? `${info.partner}: ${info.points?.toLocaleString()} pts` : ""}
+                      style={{ aspectRatio: "1", borderRadius: 8, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                        fontSize: 14, background: LBG[lvl], color: LC[lvl], cursor: "default", transition: "all 0.2s", border: `1px solid ${LC[lvl]}15` }}>
+                      <span style={{ fontWeight: 600 }}>{day}</span>
+                      {info?.points && <span className="mono" style={{ fontSize: 9, opacity: 0.8 }}>{Math.round(info.points/1000)}k</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ display: "flex", gap: 20, justifyContent: "center", marginTop: 16, flexWrap: "wrap" }}>
+                {["low","medium","high","peak"].map(l => (
+                  <div key={l} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11, color: "var(--mu)" }}>
+                    <div style={{ width: 12, height: 12, borderRadius: 4, background: LC[l] }} />{l.charAt(0).toUpperCase()+l.slice(1)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!calL && !calData && <div style={{ textAlign: "center", padding: 32, color: "var(--dm)", fontSize: 13 }}>Click "Load Prices" to see day-by-day estimates.</div>}
+        </div>
+      )}
+
+      {/* ══════ BUSINESS CLASS TAB ══════ */}
+      {tab === "biz" && (
+        <div>
+          <div style={{ marginBottom: 16 }}>
+            <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>💼 Business Class Award Guide</div>
+            <div style={{ fontSize: 12, color: "var(--mu)", lineHeight: 1.6 }}>Curated business class redemptions via Chase UR transfer partners. Seat type, lounge access, and booking tips for each route.</div>
+          </div>
+          {BIZ_CLASS_ROUTES.map((r, i) => {
+            const ok = bal >= r.points;
+            return (
+              <div key={i} className="fade-in" style={{ background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 16, padding: 20, marginBottom: 12, animationDelay: `${i*0.05}s`, opacity: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 3 }}>{r.route}</div>
+                    <div style={{ fontSize: 12, color: "var(--mu)" }}>via {r.partner} → {r.airline}</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <Badge color={ok ? "var(--gr)" : "var(--rd)"}>{ok ? "✓ Can Afford" : "✗ Need More"}</Badge>
+                    <Badge color={VC[r.value]}>{r.value}</Badge>
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 14 }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 10, color: "var(--dm)", textTransform: "uppercase", letterSpacing: 1.2 }}>Points</span>
+                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: "var(--cy)" }}>{r.points.toLocaleString()} {r.type}</span>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 10, color: "var(--dm)", textTransform: "uppercase", letterSpacing: 1.2 }}>Product</span>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{r.product}</span>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 10, color: "var(--dm)", textTransform: "uppercase", letterSpacing: 1.2 }}>Seat</span>
+                    <span style={{ fontSize: 12, color: "var(--mu)" }}>{r.seat}</span>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    <span style={{ fontSize: 10, color: "var(--dm)", textTransform: "uppercase", letterSpacing: 1.2 }}>Lounge</span>
+                    <span style={{ fontSize: 12, color: "var(--mu)" }}>{r.lounge}</span>
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: "var(--mu)", background: "var(--bg)", padding: "10px 14px", borderRadius: 10, lineHeight: 1.6, marginBottom: 12 }}>💡 {r.note}</div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <a href={findUrl(r.partner)} target="_blank" rel="noopener noreferrer"
+                    style={{ padding: "8px 18px", borderRadius: 8, fontSize: 12, fontWeight: 600, textDecoration: "none", background: "var(--bl)", color: "#fff" }}>
+                    Book via {r.partner} ↗
+                  </a>
+                  {ok && <span style={{ fontSize: 11, color: "var(--gr)", display: "flex", alignItems: "center" }}>✓ {(bal - r.points).toLocaleString()} pts remaining after booking</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ══════ SWEET SPOTS ══════ */}
+      {tab === "sweet" && (
+        <div>
+          <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 10 }}>Best known Chase UR sweet spot redemptions — sorted by value.</div>
+          <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
+            {["All", "Economy", "Business"].map(c => (
+              <button key={c} onClick={() => setSweetFilter(c)}
+                style={{ padding: "5px 14px", borderRadius: 20, fontSize: 12, cursor: "pointer", fontFamily: "inherit", transition: "all 0.2s",
+                  border: `1px solid ${sweetFilter===c ? "var(--bl)" : "var(--bd)"}`,
+                  background: sweetFilter===c ? "var(--bl)" : "transparent",
+                  color: sweetFilter===c ? "#fff" : "var(--mu)" }}>{c}</button>
+            ))}
+          </div>
+          {SWEET_SPOTS.filter(sp => sweetFilter === "All" || sp.cabin.toLowerCase().includes(sweetFilter.toLowerCase())).map((sp, i) => {
+            const ok = bal >= sp.points;
+            return (
+              <div key={i} className="fade-in" style={{ ...sf, animationDelay: `${i*0.05}s`, opacity: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 15, fontWeight: 700 }}>{sp.route}</span>
+                    <Badge color={VC[sp.value]}>{sp.value}</Badge>
+                    <Badge color={ok ? "var(--gr)" : "var(--rd)"}>{ok ? "✓ Affordable" : "✗ Need more"}</Badge>
+                  </div>
+                  <span className="mono" style={{ fontSize: 14, fontWeight: 700, color: "var(--cy)" }}>{sp.points.toLocaleString()} pts {sp.type}</span>
+                </div>
+                <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 4 }}>{sp.partner} ({sp.program}) · {sp.cabin}</div>
+                <div style={{ fontSize: 12, color: "var(--dm)", lineHeight: 1.6 }}>{sp.note}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ══════ PARTNERS ══════ */}
+      {tab === "partners" && (
+        <div>
+          <div style={{ fontSize: 12, color: "var(--mu)", marginBottom: 14 }}>All 11 Chase Ultimate Rewards transfer partners with booking links.</div>
+          {PARTNERS.map((p, i) => {
+            const b = findBonus(p.name);
+            return (
+              <div key={i} className="fade-in" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, padding: "14px 16px", background: "var(--sf)", border: "1px solid var(--bd)", borderRadius: 12, marginBottom: 8, flexWrap: "wrap", animationDelay: `${i*0.04}s`, opacity: 0 }}>
+                <div style={{ minWidth: 170 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
+                  <div style={{ fontSize: 11, color: "var(--mu)" }}>{p.alliance}</div>
+                </div>
+                <div className="mono" style={{ fontSize: 12 }}>{p.ratio}</div>
+                <div className="mono" style={{ fontSize: 12, color: "var(--cy)" }}>{p.transfer}</div>
+                <div className="mono" style={{ fontSize: 12, color: b > 0 ? "var(--gr)" : "var(--dm)", fontWeight: b > 0 ? 700 : 400 }}>{b > 0 ? `+${b}%` : "—"}</div>
+                <a href={p.url} target="_blank" rel="noopener noreferrer"
+                  style={{ padding: "7px 16px", borderRadius: 8, border: "1px solid var(--bl)", background: "transparent", color: "var(--blL)", fontSize: 12, fontWeight: 600, textDecoration: "none", transition: "all 0.2s" }}>
+                  Book ↗
+                </a>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ══════ CALCULATOR ══════ */}
+      {tab === "calc" && (
+        <div>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Portal Redemption Value</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 28 }}>
+            {[["CSP (1.25¢/pt)", bal * 0.0125, "Chase Sapphire Preferred"],["CSR (1.5¢/pt)", bal * 0.015, "Chase Sapphire Reserve"]].map(([t, v, sub], i) => (
+              <div key={i} style={sf}>
+                <div style={{ fontSize: 11, color: "var(--mu)", textTransform: "uppercase", letterSpacing: 1.2, marginBottom: 8 }}>{t}</div>
+                <div className="mono" style={{ fontSize: 26, fontWeight: 700, color: "var(--gd)" }}>${Math.round(v).toLocaleString()}</div>
+                <div style={{ fontSize: 11, color: "var(--dm)", marginTop: 6 }}>{sub}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 14 }}>Sweet Spot Progress</div>
+          {SWEET_SPOTS.map((sp, i) => {
+            const pct = Math.min(100, (bal / sp.points) * 100);
+            const bc = pct >= 100 ? "var(--gr)" : pct >= 60 ? "var(--gd)" : "var(--rd)";
+            return (
+              <div key={i} style={{ marginBottom: 16 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
+                  <span>{sp.route} — {sp.partner} ({sp.cabin} {sp.type})</span>
+                  <span className="mono" style={{ color: "var(--mu)" }}>{bal.toLocaleString()} / {sp.points.toLocaleString()}</span>
+                </div>
+                <div style={{ height: 8, background: "var(--bg)", borderRadius: 4, overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${pct}%`, background: bc, borderRadius: 4, transition: "width 0.6s ease" }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.render(<App />, document.getElementById("root"));
+</script>
+</body>
+</html>
